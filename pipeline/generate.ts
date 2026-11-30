@@ -446,6 +446,10 @@ export async function generate(opts: GenerateOptions = {}, log = console.log) {
   const failed = outcomes.filter((o) => !o.ok).map((o) => o.champion);
   const total = outcomes.reduce((s, o) => addUsage(s, o.usage), { input: 0, cached: 0, output: 0 });
   log(`Готово: ${ok.length}, не вышло: ${failed.length}${failed.length ? ` (${failed.join(", ")})` : ""}. Токены: ${formatUsage(total)}.`);
-  if (stop) log(`Остановлено: лимит подписки (${stop.slice(0, 200)}). Запустите команду позже — готовые гайды пропускаются.`);
+  if (stop && opts.revise) {
+    // --revise selects every guide, so a plain rerun would rewrite the finished ones again.
+    const left = todo.filter((c) => !ok.includes(c));
+    log(`Остановлено: лимит подписки (${stop.slice(0, 200)}). Продолжите позже: bun pipeline generate --revise --only ${left.join(",")}`);
+  } else if (stop) log(`Остановлено: лимит подписки (${stop.slice(0, 200)}). Запустите команду позже — готовые гайды пропускаются.`);
   return { ok, failed, stopped: stop };
 }

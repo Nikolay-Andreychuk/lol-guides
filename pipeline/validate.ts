@@ -148,6 +148,8 @@ export function validateGuide(
   else
     for (const k of ABILITY_KEYS) {
       checkLen(g.abilities[k], LIMITS.ability, `abilities.${k}`, err);
+      if (typeof g.abilities[k] === "string" && !g.abilities[k].includes("\n"))
+        warnings.push(`abilities.${k}: нужно два абзаца через перевод строки — что делает умение и как применять его в ARAM`);
       texts.push([`abilities.${k}`, g.abilities[k]]);
     }
   if (!isObj(g.tips)) err("tips: не объект");
@@ -212,12 +214,12 @@ export function validateGuide(
 }
 
 const EACH_ABILITY =
-  /(?<![а-яё])(по одному|по очку|по уровню|одного очка в кажд|одному очку в кажд|в каждое умение|кажд\S* из (тр[её]х|умений)|все три|всех тр[её]х|все (базовые|обычные|основные) умения|три стартовых очка|три очка)/iu;
+  /(?<![а-яё])(по одному (уровню|очку|рангу)|по очку|по уровню|одного очка в кажд|одному очку в кажд|в каждое умение|кажд\S* из (тр[её]х|умений)|все три|всех тр[её]х|все (базовые|обычные|основные) умения|три стартовых очка|(3|три) (базовых |основных )?умения)/iu;
 
 /** «Take one level each of Q, W and E»: the ARAM default, which the agent kept giving as advice (151 of 173 guides in 16.23). */
 export function looksLikeDefaultStart(t: string): boolean {
   const allThree = ["{Q}", "{W}", "{E}"].every((k) => t.includes(k));
-  return EACH_ABILITY.test(t) && /(уровн|уровен|очк|старт|прокач)/iu.test(t) && (allThree || /умени/iu.test(t));
+  return EACH_ABILITY.test(t) && /(уровн|уровен|очк|старт|прокач|в начале)/iu.test(t) && (allThree || /умени/iu.test(t));
 }
 
 function isChange(c: unknown): c is Change {

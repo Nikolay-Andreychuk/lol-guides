@@ -300,7 +300,7 @@ private fun BuyTab(pack: LoadedPack, guide: Guide, onItem: (Int) -> Unit) {
             }
         }
         item {
-            VariantGrid(pack, guide, build.key, onSelect = { sel = it })
+            VariantGrid(guide, build.key, onSelect = { sel = it })
         }
         item {
             // Two lines at least keep the build list in place while chips are compared; a larger
@@ -338,21 +338,19 @@ private fun BuyTab(pack: LoadedPack, guide: Guide, onItem: (Int) -> Unit) {
     }
 }
 
-private val VARIANT = TextStyle(fontSize = 13.sp, lineHeight = 16.sp, textAlign = TextAlign.Center, hyphens = Hyphens.None)
+private val VARIANT = TextStyle(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, hyphens = Hyphens.None)
 private val VARIANT_GAP = 8.dp
 private val VARIANT_PAD = 4.dp
 
 /**
- * Build variants as equal buttons, three per row. Names wrap at spaces; when the longest word of a variant name does not
- * fit a cell (large system font) the grid drops a column rather than break the word or shrink the text. The word is taken
- * over every guide in the pack, so the grid keeps one shape from guide to guide.
+ * Build variants as equal buttons, three per row. Names wrap at spaces; when the longest word of this guide's variant names
+ * does not fit a cell (large system font) the grid drops a column rather than break the word or shrink the text.
  */
 @Composable
-private fun VariantGrid(pack: LoadedPack, guide: Guide, selected: String, onSelect: (String) -> Unit) {
+private fun VariantGrid(guide: Guide, selected: String, onSelect: (String) -> Unit) {
     val measurer = rememberTextMeasurer()
-    val widest = remember(pack, measurer) {
-        pack.data.guides.values.asSequence().flatMap { g -> g.builds.asSequence() }.map { it.name }.distinct()
-            .flatMap { it.split(' ') }.maxOfOrNull { measurer.measure(it, VARIANT.copy(fontWeight = FontWeight.Medium)).size.width } ?: 0
+    val widest = remember(guide, measurer) {
+        guide.builds.flatMap { it.name.split(' ') }.maxOfOrNull { measurer.measure(it, VARIANT).size.width } ?: 0
     }
     BoxWithConstraints(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).selectableGroup()) {
         val density = LocalDensity.current
@@ -378,7 +376,7 @@ private fun VariantGrid(pack: LoadedPack, guide: Guide, selected: String, onSele
                                 .semantics { role = Role.RadioButton },
                         ) {
                             Box(Modifier.padding(horizontal = VARIANT_PAD, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                                Text(b.name, style = VARIANT, fontWeight = FontWeight.Medium)
+                                Text(b.name, style = VARIANT)
                             }
                         }
                     }
@@ -446,8 +444,7 @@ private fun AbilitiesTab(pack: LoadedPack, champ: Champion, guide: Guide, abilit
     }
 }
 
-
-/** Ability text comes as paragraphs split by a blank line; a gap reads better than an empty line of body text. */
+/** Ability text comes as paragraphs, one per line; a gap reads better than an empty line of body text. */
 @Composable
 private fun Paragraphs(text: String, pack: LoadedPack, abilityIcons: Map<String, String>) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

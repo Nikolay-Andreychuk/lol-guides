@@ -229,6 +229,7 @@ describe("default start", () => {
       "Распредели три стартовых очка между {Q}, {W} и {E}.",
       "На первых трёх уровнях открой все базовые умения.",
       "Начни с одного очка в каждом умении.",
+      "Надо брать 3 умения в начале.",
     ])
       expect(looksLikeDefaultStart(t)).toBe(true);
   });
@@ -237,8 +238,17 @@ describe("default start", () => {
       "На старте возьми два уровня {Q} и один {E}: {W} до 4 уровня не нужна.",
       "{Q} → {W} → {E}: бей по одному врагу, пока он под замедлением.",
       "До 6 уровня держись возле союзного переднего ряда.",
+      "Вложи три очка в {Q}; {W} и {E} пока не нужны.",
+      "Осколки копятся с уровнем чемпиона. Два попадания по одному чемпиону дают осколки; при 40 {Q} получает заряд, при 60 {W} — чистый урон, при 80 {E} расширяется.",
     ])
       expect(looksLikeDefaultStart(t)).toBe(false);
+  });
+  test("an ability in one paragraph is sent back as a warning", () => {
+    const b = body();
+    b.abilities.Q = "Бросает сферу, которая обездвиживает первого врага. Бросай из-за миньонов.";
+    expect(check(b).warnings.some((w) => w.startsWith("abilities.Q: нужно два абзаца"))).toBe(true);
+    b.abilities.Q = "Бросает сферу, которая обездвиживает первого врага.\n\nБросай из-за миньонов.";
+    expect(check(b).warnings.some((w) => w.startsWith("abilities.Q:"))).toBe(false);
   });
   test("the validator sends it back as a warning", () => {
     const b = body();
