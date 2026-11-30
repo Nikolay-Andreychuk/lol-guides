@@ -12,8 +12,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // app-vN on GitHub releases ships versionCode N; README «Выпуск приложения».
-        versionCode = 1
-        versionName = "1"
+        versionCode = 2
+        versionName = "2"
         val prop = { name: String -> (project.findProperty(name) as String?).orEmpty() }
         buildConfigField("String", "CONTENT_BASE_URL", "\"${prop("contentBaseUrl")}\"")
         buildConfigField("String", "RELEASES_URL", "\"${prop("releasesUrl")}\"")
