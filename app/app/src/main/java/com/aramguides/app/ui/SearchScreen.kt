@@ -96,8 +96,11 @@ fun SearchScreen(
     LaunchedEffect(query.text) { gridState.scrollToItem(0) }
 
     fun open(id: String) {
-        if (pack.data.guides.containsKey(id)) onOpen(id)
-        else Toast.makeText(context, "Гайда ещё нет", Toast.LENGTH_SHORT).show()
+        if (pack.data.guides.containsKey(id)) {
+            // The search field leaves the screen with the guide open, but the keyboard it raised would stay over the guide.
+            keyboard?.hide()
+            onOpen(id)
+        } else Toast.makeText(context, "Гайда ещё нет", Toast.LENGTH_SHORT).show()
     }
 
     Column(modifier.fillMaxSize()) {
