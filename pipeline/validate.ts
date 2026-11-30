@@ -219,7 +219,7 @@ const EACH_ABILITY =
 /** «Take one level each of Q, W and E»: the ARAM default, which the agent kept giving as advice (151 of 173 guides in 16.23). */
 export function looksLikeDefaultStart(t: string): boolean {
   const allThree = ["{Q}", "{W}", "{E}"].every((k) => t.includes(k));
-  return EACH_ABILITY.test(t) && /(уровн|уровен|очк|старт|прокач|в начале)/iu.test(t) && (allThree || /умени/iu.test(t));
+  return EACH_ABILITY.test(t) && /(уровн|уровен|(?<![а-яё])очк|старт|прокач|в начале)/iu.test(t) && (allThree || /умени/iu.test(t));
 }
 
 function isChange(c: unknown): c is Change {

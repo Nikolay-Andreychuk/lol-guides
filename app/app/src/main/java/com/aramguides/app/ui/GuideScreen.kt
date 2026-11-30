@@ -355,7 +355,8 @@ private fun VariantGrid(guide: Guide, selected: String, onSelect: (String) -> Un
     BoxWithConstraints(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).selectableGroup()) {
         val density = LocalDensity.current
         val columns = (3 downTo 1).first { n ->
-            n == 1 || with(density) { ((maxWidth - VARIANT_GAP * (n - 1)) / n - VARIANT_PAD * 2).toPx() } >= widest
+            // 1 dp covers layout rounding cell and padding widths to whole pixels, which can leave the label a pixel short.
+            n == 1 || with(density) { ((maxWidth - VARIANT_GAP * (n - 1)) / n - VARIANT_PAD * 2 - 1.dp).toPx() } >= widest
         }
         Column(verticalArrangement = Arrangement.spacedBy(VARIANT_GAP)) {
             guide.builds.chunked(columns).forEach { row ->
