@@ -142,7 +142,7 @@ fun GuideScreen(pack: LoadedPack, championId: String, onBack: () -> Unit) {
         InfoSheet(
             onDismiss = { sheetAbility = null },
             icon = { AbilityBadge(pack, abilityIcons[key], key, Modifier.size(48.dp), letter = true) },
-            title = champ.abilities?.get(key)?.name ?: abilityLetter(key),
+            title = abilityName(champ, key),
         ) {
             guide.abilities[key]?.let {
                 Spacer(Modifier.height(12.dp))
@@ -272,12 +272,13 @@ private fun BuyTab(pack: LoadedPack, guide: Guide, onItem: (Int) -> Unit) {
     val build = guide.builds.firstOrNull { it.key == sel } ?: guide.builds.first()
     LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
-            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+            // The bottom gap keeps the variants with the build they change, not with the start items.
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)) {
                 Group("Старт") {
                     guide.start.forEach { s ->
                         val item = pack.data.items[s.item.toString()]
                         val name = item?.name ?: s.item.toString()
-                        Box(Modifier.clickable { onItem(s.item) }.semantics { contentDescription = if (s.count > 1) "$name, ${s.count} шт." else name }) {
+                        Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { onItem(s.item) }.semantics { contentDescription = if (s.count > 1) "$name, ${s.count} шт." else name }) {
                             PackIcon(pack, item?.icon, Modifier.size(40.dp), RoundedCornerShape(8.dp))
                             if (s.count > 1) {
                                 Text(
@@ -356,7 +357,7 @@ private fun VariantGrid(pack: LoadedPack, guide: Guide, selected: String, onSele
     BoxWithConstraints(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).selectableGroup()) {
         val density = LocalDensity.current
         val columns = (3 downTo 1).first { n ->
-            n == 1 || with(density) { ((maxWidth - VARIANT_GAP * (n - 1)) / n - VARIANT_PAD * 2 - 2.dp).toPx() } >= widest
+            n == 1 || with(density) { ((maxWidth - VARIANT_GAP * (n - 1)) / n - VARIANT_PAD * 2).toPx() } >= widest
         }
         Column(verticalArrangement = Arrangement.spacedBy(VARIANT_GAP)) {
             guide.builds.chunked(columns).forEach { row ->
@@ -436,7 +437,7 @@ private fun AbilitiesTab(pack: LoadedPack, champ: Champion, guide: Guide, abilit
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AbilityBadge(pack, abilityIcons[key], key, Modifier.size(44.dp), letter = true)
                         Spacer(Modifier.width(12.dp))
-                        Text(champ.abilities?.get(key)?.name ?: abilityLetter(key), color = Palette.on, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(abilityName(champ, key), color = Palette.on, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Paragraphs(text, pack, abilityIcons)
                 }
@@ -445,13 +446,12 @@ private fun AbilitiesTab(pack: LoadedPack, champ: Champion, guide: Guide, abilit
     }
 }
 
-private val PARAGRAPH = Regex("\n\\s*\n")
 
 /** Ability text comes as paragraphs split by a blank line; a gap reads better than an empty line of body text. */
 @Composable
 private fun Paragraphs(text: String, pack: LoadedPack, abilityIcons: Map<String, String>) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        text.split(PARAGRAPH).filter { it.isNotBlank() }.forEach { RichText(it.trim(), pack, abilityIcons, BODY) }
+        paragraphs(text).forEach { RichText(it, pack, abilityIcons, BODY) }
     }
 }
 
@@ -471,7 +471,7 @@ private fun SkillOrder(pack: LoadedPack, champ: Champion, guide: Guide, abilityI
                             .size(40.dp)
                             .clip(RoundedCornerShape(22))
                             .clickable { onAbility(key) }
-                            .semantics { contentDescription = champ.abilities?.get(key)?.name ?: abilityLetter(key) },
+                            .semantics { contentDescription = abilityName(champ, key) },
                         letter = true,
                     )
                 }

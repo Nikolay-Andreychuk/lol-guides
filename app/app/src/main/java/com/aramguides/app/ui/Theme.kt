@@ -21,7 +21,6 @@ object Palette {
     val pcont = Color(0xFF1C3A5E)
     val onPcont = Color(0xFFD6E8FF)
     val change = Color(0xFFF2B84B)
-    val changeBg = Color(0x1AF2B84B)
     val gone = Color(0xFFFF8A80)
 }
 

@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.em
+import com.aramguides.app.pack.Champion
 import com.aramguides.app.pack.LoadedPack
 
 /** An icon from the pack; a neutral placeholder when the file is missing (the name next to it stays). */
@@ -102,6 +103,11 @@ fun RichText(
 }
 
 fun abilityLetter(key: String) = if (key == "P") "П" else key
+
+fun abilityName(champ: Champion, key: String) = champ.abilities?.get(key)?.name ?: abilityLetter(key)
+
+// The guide rules separate paragraphs with a line break; guides written so far use one or two.
+fun paragraphs(text: String): List<String> = text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
 
 /** Ability icon; with [letter] it carries a small П/Q/W/E/R badge in the corner. */
 @Composable
