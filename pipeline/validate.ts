@@ -13,7 +13,7 @@ export const SIT_WHEN_MAX = 90;
 
 export const LIMITS = {
   combo: [2, 4, 200],
-  ability: [20, 700],
+  ability: [20, 1200],
   tipIntro: [20, 300],
   tipPoints: [3, 6],
   tipPoint: [20, 350],
@@ -199,6 +199,7 @@ export function validateGuide(
     for (const m of t.matchAll(/\{([^}]*)\}/g)) if (!(ABILITY_KEYS as readonly string[]).includes(m[1])) err(`${where}: токен {${m[1]}} — допустимы {P} {Q} {W} {E} {R}`);
     // JS \b is ASCII-only, so word edges for Cyrillic are spelled out.
     if (/(?<![а-яё])рун(а|ы|у|е|ой|ам|ами|ах)?(?![а-яё])/iu.test(t)) err(`${where}: руны не упоминаются`);
+    if (looksLikeDefaultStart(t)) warnings.push(`${where}: по одному уровню {Q}, {W} и {E} на старте берут по умолчанию — убери этот совет`);
     for (const w of nearMisses(t, names, familiar)) warnings.push(`${where}: «${w.word}» похоже на «${w.name}» — проверь написание; если это обычное слово, оставь как есть`);
   }
 
@@ -208,6 +209,15 @@ export function validateGuide(
   else for (const s of g.sources) if (typeof s !== "string" || !/^https:\/\/\S+$/.test(s)) err(`sources: «${String(s).slice(0, 80)}» — не https-ссылка`);
 
   return { errors, warnings };
+}
+
+const EACH_ABILITY =
+  /(?<![а-яё])(по одному|по очку|по уровню|одного очка в кажд|одному очку в кажд|в каждое умение|кажд\S* из (тр[её]х|умений)|все три|всех тр[её]х|все (базовые|обычные|основные) умения|три стартовых очка|три очка)/iu;
+
+/** «Take one level each of Q, W and E»: the ARAM default, which the agent kept giving as advice (151 of 173 guides in 16.23). */
+export function looksLikeDefaultStart(t: string): boolean {
+  const allThree = ["{Q}", "{W}", "{E}"].every((k) => t.includes(k));
+  return EACH_ABILITY.test(t) && /(уровн|уровен|очк|старт|прокач)/iu.test(t) && (allThree || /умени/iu.test(t));
 }
 
 function isChange(c: unknown): c is Change {

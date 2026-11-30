@@ -53,7 +53,7 @@ export function currentVersion(): string {
 
 // ---- Data Dragon shapes (only the fields we read) ----
 export interface DDImage { full: string }
-export interface DDSpell { id: string; name: string; description: string; image: DDImage }
+export interface DDSpell { id: string; name: string; description: string; tooltip?: string; image: DDImage }
 export interface DDChampion {
   id: string; key: string; name: string; title: string; image: DDImage; tags: string[];
   spells: DDSpell[]; passive: { name: string; description: string; image: DDImage };

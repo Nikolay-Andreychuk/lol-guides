@@ -109,14 +109,17 @@ export function buildFacts(champion: string, data: DDData, mode: ModeConfig, dic
   const keys = ["Q", "W", "E", "R"];
   const abilities = [
     `{P} ${c.passive.name}: ${plain(c.passive.description)}`,
-    ...c.spells.map((s, i) => `{${keys[i]}} ${s.name}: ${plain(s.description)}`),
+    ...c.spells.flatMap((s, i) => {
+      const tip = tooltipText(s.tooltip);
+      return [`{${keys[i]}} ${s.name}: ${plain(s.description)}`, ...(tip ? [`Подсказка в игре: ${tip}`] : [])];
+    }),
   ];
   const items = Object.keys(eligibleItems(data, mode).items).sort((a, b) => data.items[a].gold.total - data.items[b].gold.total);
   const out = [
     `# Входные данные (Data Dragon ${data.version}, патч ${patchLabel(data.version)}, режим ${mode.name})`,
     `Чемпион: ${c.name} (${en}), «${c.title}». Роли по Riot: ${c.tags.join(", ")}.`,
     "",
-    "## Умения (официальные русские названия и описания)",
+    "## Умения (официальные русские названия, описания и подсказки из игры; N — число, которое зависит от уровня умения)",
     ...abilities,
     "",
     "## Официальные имена чемпионов (пиши именно так, склоняя как обычно)",
@@ -137,6 +140,18 @@ export function buildFacts(champion: string, data: DDData, mode: ModeConfig, dic
     prev ? JSON.stringify(stripMeta(prev)) : "(нет)",
   ];
   return out.join("\n");
+}
+
+/** An ability tooltip without its numbers: Data Dragon leaves them as {{ placeholders }}. */
+export function tooltipText(tooltip: string | undefined): string {
+  if (!tooltip) return "";
+  let t = tooltip.replace(/\{\{\s*spellmodifierdescriptionappend\s*\}\}/gi, "");
+  // Placeholders can nest ({{ Spell_X_{{ f1 }} }}), so the innermost go first.
+  for (let before = ""; before !== t; ) {
+    before = t;
+    t = t.replace(/\{\{[^{}]*\}\}/g, "N");
+  }
+  return plain(t);
 }
 
 function stripMeta(g: Guide): GuideBody {
@@ -305,7 +320,16 @@ async function generateOne(champion: string, ctx: Ctx): Promise<Outcome> {
   // A forced run writes the guide afresh instead of updating the old one.
   const prev = ctx.fresh ? null : loadGuide(champion);
   const facts = buildFacts(champion, ctx.data, ctx.mode, ctx.dict, prev);
-  const prompt = `${ctx.skill}\n\n${facts}\n\nСоставь гайд для чемпиона ${ctx.data.champions[champion].name} и верни его JSON по схеме.`;
+  const name = ctx.data.champions[champion].name;
+  const task = ctx.revise
+    ? `Перепиши текстовые поля прошлого гайда для чемпиона ${name} по текущим правилам: combo, abilities, tips и skills.note. Остальные поля верни как в прошлом гайде. Текст, который уже соответствует правилам, оставь дословно. Верни гайд целиком JSON по схеме.`
+    : `Составь гайд для чемпиона ${name} и верни его JSON по схеме.`;
+  const prompt = `${ctx.skill}\n\n${facts}\n\n${task}`;
+  // A revision only rewrites text: the build, spells and skill order stay as researched, whatever the agent returns.
+  const keep = (b: GuideBody): GuideBody =>
+    ctx.revise && prev
+      ? { ...b, spells: prev.spells, start: prev.start, build: prev.build, situations: prev.situations, skills: { ...prev.skills, note: b.skills.note }, sources: prev.sources }
+      : b;
   const log: Record<string, unknown> = { champion, model: MODEL, ddragon: ctx.data.version };
   let usage: Usage = { input: 0, cached: 0, output: 0 };
   const finish = (o: Outcome) => {
@@ -313,14 +337,14 @@ async function generateOne(champion: string, ctx: Ctx): Promise<Outcome> {
     return o;
   };
 
-  const web = { schema: OUTPUT_SCHEMA, web: true };
+  const web = { schema: OUTPUT_SCHEMA, web: !ctx.revise };
   const first = await runAgent(prompt, web);
   usage = addUsage(usage, first.usage);
   log.first = first;
   if (first.limit) throw new LimitReached(first.error);
   if (first.error) return finish({ champion, ok: false, usage, report: { errors: [first.error], warnings: [] } });
 
-  let body = normalize(first.body, ctx.dict);
+  let body = keep(normalize(first.body, ctx.dict));
   let report = validateGuide(body, champion, ctx.data, ctx.mode, ctx.dict);
   // Warnings get one retry too: in the trial run every misspelt-name warning was real («Аатрокс», «Малфит»).
   if (report.errors.length || report.warnings.length) {
@@ -335,7 +359,7 @@ async function generateOne(champion: string, ctx: Ctx): Promise<Outcome> {
     // A resumed run reports usage for the whole thread, the first run included.
     if (second.usage.output) usage = second.usage;
     log.second = second;
-    const retryBody = second.error ? null : normalize(second.body, ctx.dict);
+    const retryBody = second.error ? null : keep(normalize(second.body, ctx.dict));
     const retryReport = retryBody && validateGuide(retryBody, champion, ctx.data, ctx.mode, ctx.dict);
     if (retryBody && retryReport && !retryReport.errors.length) {
       body = retryBody;
@@ -346,7 +370,8 @@ async function generateOne(champion: string, ctx: Ctx): Promise<Outcome> {
       return finish({ champion, ok: false, usage, report: failed, note: prev ? "остался старый гайд" : "гайда нет" });
     }
   }
-  saveGuide({ schema: GUIDE_SCHEMA, champion, ddragon: ctx.data.version, ...body });
+  // A revision researched nothing, so the guide still belongs to the patch it was written for.
+  saveGuide({ schema: GUIDE_SCHEMA, champion, ddragon: ctx.revise && prev ? prev.ddragon : ctx.data.version, ...body });
   return finish({ champion, ok: true, usage, report });
 }
 
@@ -357,11 +382,14 @@ interface Ctx {
   skill: string;
   runDir: string;
   fresh: boolean;
+  revise: boolean;
 }
 
 export interface GenerateOptions {
   only?: string[];
   force?: boolean;
+  /** Rewrites the text of existing guides under the current rules, without web search; the build stays. */
+  revise?: boolean;
   limit?: number;
 }
 
@@ -375,19 +403,25 @@ export async function generate(opts: GenerateOptions = {}, log = console.log) {
     skill: stripSkillHeader(readFileSync(SKILL_PATH, "utf8")),
     runDir: join(CACHE, "runs", new Date().toISOString().replace(/[:.]/g, "-")),
     fresh: Boolean(opts.force),
+    revise: Boolean(opts.revise),
   };
+  if (opts.force && opts.revise) throw new Error("--force пишет гайды заново, а --revise правит существующие: выберите одно.");
   mkdirSync(ctx.runDir, { recursive: true });
 
   const current = new Map(listGuides().map((g) => [g.champion, g.ddragon]));
   let todo = opts.only ?? Object.keys(data.champions).sort();
   for (const c of todo) if (!data.champions[c]) throw new Error(`Нет чемпиона «${c}» в патче ${version}. Имена — как в Data Dragon: Ahri, MissFortune, KogMaw.`);
-  if (!opts.force) todo = todo.filter((c) => current.get(c) !== version);
+  if (opts.revise) {
+    const missing = todo.filter((c) => !current.has(c));
+    if (opts.only && missing.length) throw new Error(`Нет гайда для правки: ${missing.join(", ")}`);
+    todo = todo.filter((c) => current.has(c));
+  } else if (!opts.force) todo = todo.filter((c) => current.get(c) !== version);
   if (opts.limit) todo = todo.slice(0, opts.limit);
   if (!todo.length) {
     log(`Все гайды уже на версии ${version}.`);
     return { ok: [], failed: [] };
   }
-  log(`Генерирую ${todo.length} гайд(ов), модель ${MODEL}, по ${PARALLEL} параллельно. Журнал: ${ctx.runDir}`);
+  log(`${opts.revise ? "Правлю текст" : "Генерирую"} ${todo.length} гайд(ов), модель ${MODEL}, по ${PARALLEL} параллельно. Журнал: ${ctx.runDir}`);
 
   const outcomes: Outcome[] = [];
   let stop: string | undefined;
