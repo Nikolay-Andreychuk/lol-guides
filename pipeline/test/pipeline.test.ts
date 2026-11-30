@@ -5,11 +5,11 @@ import { applyChanges } from "../apply";
 import { eligibleItems, plain, type ModeConfig } from "../catalog";
 import { patchLabel } from "../config";
 import type { DDData } from "../ddragon";
-import { normalize, readEvents } from "../generate";
+import { normalize, readEvents, tooltipText } from "../generate";
 import { itemText, resolveBuilds } from "../pack";
 import { renameVersus } from "../situations";
 import type { Guide, GuideBody, SituationDef } from "../types";
-import { knownWords, nearMisses, officialNames, validateGuide } from "../validate";
+import { knownWords, looksLikeDefaultStart, nearMisses, officialNames, validateGuide } from "../validate";
 
 const fx = (f: string) => JSON.parse(readFileSync(join(import.meta.dir, "fixtures", f), "utf8"));
 const data: DDData = fx("dd-16.23.1.json");
@@ -218,5 +218,50 @@ describe("misc", () => {
     // Knight's Vow has no break before its active; an inline mention after a space stays inline.
     expect(itemText("чемпионам.<active>Присяга</active> (0 сек.)")).toBe("чемпионам.\n**Присяга** (0 сек.)");
     expect(itemText("срабатывает <passive>Гипервыстрел</passive>.")).toBe("срабатывает **Гипервыстрел**.");
+  });
+});
+
+describe("default start", () => {
+  test("flags advice to take one level of each basic ability, in any wording", () => {
+    for (const t of [
+      "На старте возьми по одному уровню {Q}, {W} и {E}: бой начинается сразу.",
+      "На старте возьми по одному очку в {Q}, {E} и {W}.",
+      "Распредели три стартовых очка между {Q}, {W} и {E}.",
+      "На первых трёх уровнях открой все базовые умения.",
+      "Начни с одного очка в каждом умении.",
+      "Надо брать 3 умения в начале.",
+    ])
+      expect(looksLikeDefaultStart(t)).toBe(true);
+  });
+  test("leaves a different start and unrelated text alone", () => {
+    for (const t of [
+      "На старте возьми два уровня {Q} и один {E}: {W} до 4 уровня не нужна.",
+      "{Q} → {W} → {E}: бей по одному врагу, пока он под замедлением.",
+      "До 6 уровня держись возле союзного переднего ряда.",
+      "Вложи три очка в {Q}; {W} и {E} пока не нужны.",
+      "{Q}{W} бьёт в выбранную точку после задержки. {Q}{E} оставляет лаву. Все три варианта имеют общую перезарядку.",
+      "Осколки копятся с уровнем чемпиона. Два попадания по одному чемпиону дают осколки; при 40 {Q} получает заряд, при 60 {W} — чистый урон, при 80 {E} расширяется.",
+    ])
+      expect(looksLikeDefaultStart(t)).toBe(false);
+  });
+  test("an ability in one paragraph is sent back as a warning", () => {
+    const b = body();
+    b.abilities.Q = "Бросает сферу, которая обездвиживает первого врага. Бросай из-за миньонов.";
+    expect(check(b).warnings.some((w) => w.startsWith("abilities.Q: нужно два абзаца"))).toBe(true);
+    b.abilities.Q = "Бросает сферу, которая обездвиживает первого врага.\n\nБросай из-за миньонов.";
+    expect(check(b).warnings.some((w) => w.startsWith("abilities.Q:"))).toBe(false);
+  });
+  test("the validator sends it back as a warning", () => {
+    const b = body();
+    b.tips.early.points[0] = "На старте возьми по одному уровню {Q}, {W} и {E}, чтобы сразу драться.";
+    expect(check(b).warnings.some((w) => w.startsWith("tips.early.points[1]: по одному уровню"))).toBe(true);
+  });
+});
+
+describe("tooltipText", () => {
+  test("numbers become N, nested placeholders included, the modifier tail goes", () => {
+    expect(tooltipText("Наносит {{ totaldamage }} урона.{{ spellmodifierdescriptionappend }}")).toBe("Наносит N урона.");
+    expect(tooltipText("Атакует. {{ Spell_ApheliosR_WeaponMod_{{ f1 }} }}<br>Ещё")).toBe("Атакует. N\nЕщё");
+    expect(tooltipText(undefined)).toBe("");
   });
 });

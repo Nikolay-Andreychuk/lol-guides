@@ -13,7 +13,7 @@ export const MODE = "aram";
 // convention, not arithmetic; an unknown major stops the pipeline on purpose.
 export const PATCH_MAJOR: Record<number, number> = { 16: 26 };
 
-export const PACK_SCHEMA = 1;
+export const PACK_SCHEMA = 2;
 export const GUIDE_SCHEMA = 1;
 
 export const contentDir = (mode = MODE, lang = LANG) => join(ROOT, "content", mode, lang);

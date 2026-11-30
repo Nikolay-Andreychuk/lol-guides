@@ -1,17 +1,20 @@
 package com.aramguides.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,6 +28,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -34,11 +38,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
@@ -46,8 +49,6 @@ import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,16 +57,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,7 +74,6 @@ import com.aramguides.app.pack.Champion
 import com.aramguides.app.pack.Guide
 import com.aramguides.app.pack.LoadedPack
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 private val TABS = listOf("Покупка", "Умения", "Советы")
 private val TIP_TITLES = listOf(
@@ -98,95 +98,55 @@ fun GuideScreen(pack: LoadedPack, championId: String, onBack: () -> Unit) {
     var sheetSpell by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize()) {
-        Header(pack, champ, guide, onBack)
+        Header(pack, champ, guide, onBack, onSpell = { sheetSpell = it })
 
-        // The памятка scrolls away with the first upward scroll and comes back when a list is pulled at its top.
-        var memoHeight by remember { mutableIntStateOf(0) }
-        var memoOffset by rememberSaveable { mutableFloatStateOf(0f) }
-        val collapse = remember {
-            object : NestedScrollConnection {
-                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                    if (available.y >= 0) return Offset.Zero
-                    val next = (memoOffset + available.y).coerceIn(-memoHeight.toFloat(), 0f)
-                    val used = next - memoOffset
-                    memoOffset = next
-                    return Offset(0f, used)
-                }
-
-                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                    if (available.y <= 0) return Offset.Zero
-                    val next = (memoOffset + available.y).coerceIn(-memoHeight.toFloat(), 0f)
-                    val used = next - memoOffset
-                    memoOffset = next
-                    return Offset(0f, used)
-                }
+        val pager = rememberPagerState { TABS.size }
+        val scope = rememberCoroutineScope()
+        TabRow(
+            selectedTabIndex = pager.currentPage,
+            containerColor = Palette.bg,
+            contentColor = Palette.on,
+            indicator = { positions ->
+                TabRowDefaults.SecondaryIndicator(
+                    Modifier.tabIndicatorOffset(positions[pager.currentPage]),
+                    color = Palette.primary,
+                )
+            },
+        ) {
+            TABS.forEachIndexed { i, title ->
+                Tab(
+                    selected = pager.currentPage == i,
+                    onClick = { scope.launch { pager.scrollToPage(i) } },
+                    text = { Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium) },
+                    selectedContentColor = Palette.primary,
+                    unselectedContentColor = Palette.muted,
+                )
             }
         }
-        Column(
-            Modifier
-                .fillMaxSize()
-                .nestedScroll(collapse),
-        ) {
-            Box(
-                Modifier
-                    .clipToBounds()
-                    .layout { measurable, constraints ->
-                        val p = measurable.measure(constraints.copy(minHeight = 0))
-                        memoHeight = p.height
-                        val off = memoOffset.roundToInt().coerceIn(-p.height, 0)
-                        layout(p.width, p.height + off) { p.place(0, off) }
-                    },
-            ) {
-                Memo(pack, guide, abilityIcons, onItem = { sheetItem = it }, onAbility = { sheetAbility = it }, onSpell = { sheetSpell = it })
-            }
-
-            val pager = rememberPagerState { TABS.size }
-            val scope = rememberCoroutineScope()
-            TabRow(
-                selectedTabIndex = pager.currentPage,
-                containerColor = Palette.bg,
-                contentColor = Palette.on,
-                indicator = { positions ->
-                    TabRowDefaults.SecondaryIndicator(
-                        Modifier.tabIndicatorOffset(positions[pager.currentPage]),
-                        color = Palette.primary,
-                    )
-                },
-            ) {
-                TABS.forEachIndexed { i, title ->
-                    Tab(
-                        selected = pager.currentPage == i,
-                        onClick = { scope.launch { pager.scrollToPage(i) } },
-                        text = { Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium) },
-                        selectedContentColor = Palette.primary,
-                        unselectedContentColor = Palette.muted,
-                    )
-                }
-            }
-            HorizontalPager(
-                state = pager,
-                beyondViewportPageCount = 2,
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.Top,
-            ) { page ->
-                when (page) {
-                    0 -> BuyTab(pack, guide, onItem = { sheetItem = it })
-                    1 -> AbilitiesTab(pack, champ, guide, abilityIcons)
-                    else -> TipsTab(pack, guide, abilityIcons)
-                }
+        HorizontalPager(
+            state = pager,
+            beyondViewportPageCount = 2,
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.Top,
+        ) { page ->
+            when (page) {
+                0 -> BuyTab(pack, guide, onItem = { sheetItem = it })
+                1 -> AbilitiesTab(pack, champ, guide, abilityIcons, onAbility = { sheetAbility = it })
+                else -> TipsTab(pack, guide, abilityIcons)
             }
         }
     }
 
+    // The skill-order badges open the ability's text here, so W or E is one tap away instead of a scroll past the others.
     sheetAbility?.let { key ->
         InfoSheet(
             onDismiss = { sheetAbility = null },
             icon = { AbilityBadge(pack, abilityIcons[key], key, Modifier.size(48.dp), letter = true) },
-            title = champ.abilities?.get(key)?.name ?: abilityLetter(key),
+            title = abilityName(champ, key),
         ) {
             guide.abilities[key]?.let {
                 Spacer(Modifier.height(12.dp))
-                RichText(it, pack, abilityIcons, BODY)
+                Paragraphs(it, pack, abilityIcons)
             }
         }
     }
@@ -250,7 +210,7 @@ private fun InfoSheet(
 }
 
 @Composable
-private fun Header(pack: LoadedPack, champ: Champion, guide: Guide, onBack: () -> Unit) {
+private fun Header(pack: LoadedPack, champ: Champion, guide: Guide, onBack: () -> Unit, onSpell: (String) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -270,133 +230,77 @@ private fun Header(pack: LoadedPack, champ: Champion, guide: Guide, onBack: () -
                 overflow = TextOverflow.Ellipsis,
                 autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = 18.sp, stepSize = 0.5.sp),
             )
-            // Two lines: at 360 dp with large fonts the patch chip leaves room for only part of «Поддержка · Стрелок».
+            // Two lines: at 360 dp with large fonts the spell icons leave room for only part of «Поддержка · Стрелок».
             Text(champ.roles, color = Palette.muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2)
-        }
-        val stale = guide.patch != pack.data.patch
-        Text(
-            if (stale) "Гайд для ${guide.patch}" else "Патч ${guide.patch}",
-            color = if (stale) Palette.change else Palette.muted,
-            fontSize = 12.sp,
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(if (stale) Palette.changeBg else Palette.s2)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-        )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Memo(
-    pack: LoadedPack,
-    guide: Guide,
-    abilityIcons: Map<String, String>,
-    onItem: (Int) -> Unit,
-    onAbility: (String) -> Unit,
-    onSpell: (String) -> Unit,
-) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        // Wraps instead of squeezing: four start items and a skill order don't fit one line at 360 dp.
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            MemoGroup("Заклинания") {
-                guide.spells.forEach { id ->
-                    val spell = pack.data.spells[id]
-                    Box(Modifier.clickable { onSpell(id) }.semantics { contentDescription = spell?.name ?: id }) {
-                        PackIcon(pack, spell?.icon, Modifier.size(32.dp), RoundedCornerShape(8.dp))
-                    }
-                }
-            }
-            MemoGroup("Старт") {
-                guide.start.forEach { s ->
-                    val item = pack.data.items[s.item.toString()]
-                    Box(Modifier.clickable { onItem(s.item) }.semantics { contentDescription = item?.name ?: s.item.toString() }) {
-                        PackIcon(pack, item?.icon, Modifier.size(32.dp), RoundedCornerShape(8.dp))
-                        if (s.count > 1) {
-                            Text(
-                                "×${s.count}",
-                                color = Palette.on,
-                                fontSize = 10.sp,
-                                lineHeight = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Palette.canvas.copy(alpha = 0.85f))
-                                    .padding(horizontal = 3.dp),
-                            )
-                        }
-                    }
-                }
-            }
-            val sk = guide.skills
-            if (sk.mode == "max" || sk.mode == "turn") {
-                MemoGroup(if (sk.mode == "max") "Макс. прокачка" else "Прокачка по очереди") {
-                    sk.order.forEachIndexed { i, key ->
-                        if (i > 0) Text("›", color = Palette.faint, fontSize = 16.sp, modifier = Modifier.align(Alignment.CenterVertically))
-                        AbilityBadge(
-                            pack,
-                            abilityIcons[key],
-                            key,
-                            Modifier
-                                .size(32.dp)
-                                .clip(RoundedCornerShape(22))
-                                .clickable { onAbility(key) },
-                            letter = true,
-                        )
-                    }
-                }
+            if (guide.patch != pack.data.patch) {
+                Text("Гайд для ${guide.patch}, сейчас ${pack.data.patch}", color = Palette.change, fontSize = 12.sp, lineHeight = 16.sp)
             }
         }
-        val note = guide.skills.note ?: if (guide.skills.mode == "special") "Прокачка особая" else null
-        if (note != null) {
-            Spacer(Modifier.height(8.dp))
-            RichText(note, pack, abilityIcons, TextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Palette.muted))
+        Spacer(Modifier.width(8.dp))
+        guide.spells.forEachIndexed { i, id ->
+            val spell = pack.data.spells[id]
+            if (i > 0) Spacer(Modifier.width(4.dp))
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onSpell(id) }
+                    .semantics { contentDescription = spell?.name ?: id },
+            ) {
+                PackIcon(pack, spell?.icon, Modifier.size(40.dp), RoundedCornerShape(8.dp))
+            }
         }
     }
 }
 
 @Composable
-private fun MemoGroup(label: String, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(text.uppercase(), color = Palette.faint, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = modifier)
+}
+
+@Composable
+private fun Group(label: String, content: @Composable RowScope.() -> Unit) {
     Column {
-        Text(label, color = Palette.muted, fontSize = 11.sp, maxLines = 1)
-        Spacer(Modifier.height(4.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), content = content)
+        SectionLabel(label)
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = content)
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BuyTab(pack: LoadedPack, guide: Guide, onItem: (Int) -> Unit) {
     var sel by rememberSaveable { mutableStateOf(guide.builds.first().key) }
     val build = guide.builds.firstOrNull { it.key == sel } ?: guide.builds.first()
     LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
-            FlowRow(
-                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                guide.builds.forEach { b ->
-                    val on = b.key == build.key
-                    FilterChip(
-                        selected = on,
-                        onClick = { sel = b.key },
-                        label = { Text(b.name) },
-                        // No check icon: a chip that widens when selected reflows the rows under the finger.
-                        shape = RoundedCornerShape(8.dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = Palette.bg,
-                            labelColor = Palette.body,
-                            selectedContainerColor = Palette.pcont,
-                            selectedLabelColor = Palette.onPcont,
-                        ),
-                    )
+            // The bottom gap keeps the variants with the build they change, not with the start items.
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)) {
+                Group("Старт") {
+                    guide.start.forEach { s ->
+                        val item = pack.data.items[s.item.toString()]
+                        val name = item?.name ?: s.item.toString()
+                        Box(Modifier.clip(RoundedCornerShape(8.dp)).clickable { onItem(s.item) }.semantics { contentDescription = if (s.count > 1) "$name, ${s.count} шт." else name }) {
+                            PackIcon(pack, item?.icon, Modifier.size(40.dp), RoundedCornerShape(8.dp))
+                            if (s.count > 1) {
+                                Text(
+                                    "×${s.count}",
+                                    color = Palette.on,
+                                    fontSize = 10.sp,
+                                    lineHeight = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Palette.canvas.copy(alpha = 0.85f))
+                                        .padding(horizontal = 3.dp),
+                                )
+                            }
+                        }
+                    }
                 }
             }
+        }
+        item {
+            VariantGrid(guide, build.key, onSelect = { sel = it })
         }
         item {
             // Two lines at least keep the build list in place while chips are compared; a larger
@@ -411,7 +315,7 @@ private fun BuyTab(pack: LoadedPack, guide: Guide, onItem: (Int) -> Unit) {
             )
         }
         item {
-            Text("СБОРКА", color = Palette.faint, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp))
+            SectionLabel("Сборка", Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp))
         }
         itemsIndexed(build.items) { i, slot ->
             val item = pack.data.items[slot.item.toString()]
@@ -428,6 +332,56 @@ private fun BuyTab(pack: LoadedPack, guide: Guide, onItem: (Int) -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(item?.name ?: "Предмет ${slot.item}", color = Palette.on, fontSize = 15.sp)
                     SlotMark(pack, slot.replaced, slot.usually, i + 1, item?.removed == true)
+                }
+            }
+        }
+    }
+}
+
+private val VARIANT = TextStyle(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, hyphens = Hyphens.None)
+private val VARIANT_GAP = 8.dp
+private val VARIANT_PAD = 4.dp
+
+/**
+ * Build variants as equal buttons, three per row. Names wrap at spaces; when the longest word of this guide's variant names
+ * does not fit a cell (large system font) the grid drops a column rather than break the word or shrink the text.
+ */
+@Composable
+private fun VariantGrid(guide: Guide, selected: String, onSelect: (String) -> Unit) {
+    val measurer = rememberTextMeasurer()
+    val widest = remember(guide, measurer) {
+        guide.builds.flatMap { it.name.split(' ') }.maxOfOrNull { measurer.measure(it, VARIANT).size.width } ?: 0
+    }
+    BoxWithConstraints(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).selectableGroup()) {
+        val density = LocalDensity.current
+        val columns = (3 downTo 1).first { n ->
+            // 1 dp covers layout rounding cell and padding widths to whole pixels, which can leave the label a pixel short.
+            n == 1 || with(density) { ((maxWidth - VARIANT_GAP * (n - 1)) / n - VARIANT_PAD * 2 - 1.dp).toPx() } >= widest
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(VARIANT_GAP)) {
+            guide.builds.chunked(columns).forEach { row ->
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(VARIANT_GAP)) {
+                    row.forEach { b ->
+                        val on = b.key == selected
+                        Surface(
+                            selected = on,
+                            onClick = { onSelect(b.key) },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (on) Palette.pcont else Palette.bg,
+                            contentColor = if (on) Palette.onPcont else Palette.body,
+                            border = if (on) null else BorderStroke(1.dp, Palette.line),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .heightIn(min = 48.dp)
+                                .semantics { role = Role.RadioButton },
+                        ) {
+                            Box(Modifier.padding(horizontal = VARIANT_PAD, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                Text(b.name, style = VARIANT)
+                            }
+                        }
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -456,8 +410,9 @@ private fun SlotMark(pack: LoadedPack, replaced: Int?, usually: Int?, position: 
 }
 
 @Composable
-private fun AbilitiesTab(pack: LoadedPack, champ: Champion, guide: Guide, abilityIcons: Map<String, String>) {
+private fun AbilitiesTab(pack: LoadedPack, champ: Champion, guide: Guide, abilityIcons: Map<String, String>, onAbility: (String) -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "order") { SkillOrder(pack, champ, guide, abilityIcons, onAbility) }
         if (guide.combo.isNotEmpty()) {
             item {
                 Column(
@@ -476,17 +431,54 @@ private fun AbilitiesTab(pack: LoadedPack, champ: Champion, guide: Guide, abilit
         listOf("P", "Q", "W", "E", "R").forEach { key ->
             val text = guide.abilities[key] ?: return@forEach
             item(key = key) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    AbilityBadge(pack, abilityIcons[key], key, Modifier.size(44.dp), letter = true)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(champ.abilities?.get(key)?.name ?: abilityLetter(key), color = Palette.on, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(2.dp))
-                        RichText(text, pack, abilityIcons, BODY)
+                // Text at full width under the name: a column beside the icon ran the two paragraphs to a dozen lines.
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AbilityBadge(pack, abilityIcons[key], key, Modifier.size(44.dp), letter = true)
+                        Spacer(Modifier.width(12.dp))
+                        Text(abilityName(champ, key), color = Palette.on, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
+                    Paragraphs(text, pack, abilityIcons)
                 }
             }
         }
+    }
+}
+
+/** Ability text comes as paragraphs, one per line; a gap reads better than an empty line of body text. */
+@Composable
+private fun Paragraphs(text: String, pack: LoadedPack, abilityIcons: Map<String, String>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        paragraphs(text).forEach { RichText(it, pack, abilityIcons, BODY) }
+    }
+}
+
+@Composable
+private fun SkillOrder(pack: LoadedPack, champ: Champion, guide: Guide, abilityIcons: Map<String, String>, onAbility: (String) -> Unit) {
+    val sk = guide.skills
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        when (sk.mode) {
+            "max", "turn" -> Group(if (sk.mode == "max") "Макс. прокачка" else "Прокачка по очереди") {
+                sk.order.forEachIndexed { i, key ->
+                    if (i > 0) Text("›", color = Palette.faint, fontSize = 16.sp)
+                    AbilityBadge(
+                        pack,
+                        abilityIcons[key],
+                        key,
+                        Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(22))
+                            .clickable { onAbility(key) }
+                            .semantics { contentDescription = abilityName(champ, key) },
+                        letter = true,
+                    )
+                }
+            }
+            else -> SectionLabel("Прокачка")
+        }
+        // Body style, not a muted footnote: a non-standard start lives here and overrides the order above it.
+        val note = sk.note ?: if (sk.mode == "special") "Прокачка особая" else null
+        if (note != null) RichText(note, pack, abilityIcons, BODY)
     }
 }
 

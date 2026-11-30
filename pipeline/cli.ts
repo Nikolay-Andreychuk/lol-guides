@@ -19,6 +19,7 @@ const commands: Record<string, () => Promise<unknown>> = {
     generate({
       only: flag("only")?.split(",").map((s) => s.trim()).filter(Boolean),
       force: has("force"),
+      revise: has("revise"),
       limit: flag("limit") ? Number(flag("limit")) : undefined,
     }),
   situations: () => situations(),
