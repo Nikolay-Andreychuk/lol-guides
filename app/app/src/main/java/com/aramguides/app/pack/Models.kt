@@ -4,8 +4,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 // Declares only the pack fields the app reads (pipeline/pack.ts writes more). Bump SUPPORTED_SCHEMA
-// together with PACK_SCHEMA there when a field declared here is removed or changes type.
-const val SUPPORTED_SCHEMA = 1
+// together with PACK_SCHEMA there when a field declared here is removed or changes type, or when
+// older apps must stop taking new packs: from schema 2, ability text comes in paragraphs that the
+// version 1 layout squeezes beside the icon, so version 1 keeps its guides and asks for an update.
+const val SUPPORTED_SCHEMA = 2
 
 val packJson = Json { ignoreUnknownKeys = true }
 
